@@ -177,9 +177,14 @@ rem **************************************************************************
 
 	@echo "*** Building lz4"
 	cd lz4
-	cmake -B build_vs -S build/cmake -DBUILD_STATIC_LIBS=ON
+	cmake -B build_vs -S build/cmake -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DLZ4_BUILD_CLI=OFF -DLZ4_BUILD_LEGACY_LZ4C=OFF
 	cmake --build build_vs --config %1 -- /m
 	cd ..
+
+	set "EXT_INC_PATHS=!EXT_INC_PATHS!$(SolutionDir)3rd_party\lz4\lib;"
+	set "LIB_PATHS=!LIB_PATHS!$(SolutionDir)3rd_party\lz4\build_vs\$(Configuration);"
+	set "LIBS_D=!LIBS_D!lz4.lib;"
+	set "LIBS_R=!LIBS_R!lz4.lib;"
 
 	goto :eof
 
