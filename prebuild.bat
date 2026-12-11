@@ -15,7 +15,23 @@ set "LIBS_R="
 
 cd %1
 
+rem Optional per-project configuration: 3rd_party\.refresh_prebuild.cfg
+rem   MSVC_RUNTIME=MT   - build CMake-based deps with static runtime (/MT, /MTd); default: MD
+set "MSVC_RUNTIME=MD"
+if exist .refresh_prebuild.cfg (
+	for /f "tokens=2 delims==" %%A in ('findstr /C:"MSVC_RUNTIME" .refresh_prebuild.cfg') do set "MSVC_RUNTIME=%%A"
+)
+set "CMAKE_RT_FLAGS="
+set "RT_SUFFIX="
+if /I "%MSVC_RUNTIME%"=="MT" (
+	rem expand only with !CMAKE_RT_FLAGS! (delayed), so that < > are not treated as redirections
+	set "CMAKE_RT_FLAGS=-DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>"
+	set "RT_SUFFIX=_mt"
+)
+@echo MSVC runtime: %MSVC_RUNTIME%
+
 call :kmc_core %2
+call :CLI11 %2
 call :chemfiles %2
 call :hwloc %2
 call :igraph %2
@@ -23,6 +39,7 @@ call :isa-l
 call :libdeflate %2
 call :lz4 %2
 call :mimalloc %2
+call :ncbi-vdb %2
 call :oneTBB %2
 call :refresh %2
 call :zlib-ng %2
@@ -47,6 +64,19 @@ rem **************************************************************************
 	cd kmc
 	MSBuild.exe kmc.sln /t:kmc_core /property:Configuration=%1 /property:Platform=x64
 	cd ..
+
+
+rem **************************************************************************
+:CLI11
+	if not exist CLI11 (
+		goto :eof
+	)
+
+	@echo "*** Preparing CLI11"
+
+	set "EXT_INC_PATHS=!EXT_INC_PATHS!$(SolutionDir)3rd_party\CLI11\include;"
+
+	goto :eof
 
 
 rem **************************************************************************
@@ -157,12 +187,12 @@ rem **************************************************************************
 
     @echo "*** Building libdeflate"
 	cd libdeflate
-	cmake -B build_vs
-	cmake --build build_vs --config %1 -- /m
+	cmake -B build_vs%RT_SUFFIX% !CMAKE_RT_FLAGS!
+	cmake --build build_vs%RT_SUFFIX% --config %1 -- /m
 	cd ..
-	
+
 	set "EXT_INC_PATHS=!EXT_INC_PATHS!$(SolutionDir)3rd_party\libdeflate;"
-    set "LIB_PATHS=!LIB_PATHS!$(SolutionDir)3rd_party\libdeflate\build_vs\$(Configuration);"
+    set "LIB_PATHS=!LIB_PATHS!$(SolutionDir)3rd_party\libdeflate\build_vs%RT_SUFFIX%\$(Configuration);"
     set "LIBS_D=!LIBS_D!deflatestatic.lib;"
     set "LIBS_R=!LIBS_R!deflatestatic.lib;"
 	
@@ -198,6 +228,31 @@ rem **************************************************************************
 	@echo "*** Preparing mimalloc"
 
 	set "EXT_INC_PATHS=!EXT_INC_PATHS!$(SolutionDir)3rd_party\mimalloc\include;"
+
+	goto :eof
+
+
+rem **************************************************************************
+:ncbi-vdb
+	if not exist ncbi-vdb (
+		goto :eof
+	)
+
+	@echo "*** Building ncbi-vdb (read-only library, static runtime /MT)"
+	if /I not "%MSVC_RUNTIME%"=="MT" (
+		@echo "WARNING: ncbi-vdb.lib is always built with /MT; set MSVC_RUNTIME=MT in 3rd_party\.refresh_prebuild.cfg"
+	)
+	cd ncbi-vdb
+	rem ncbi-vdb forces CMAKE_BUILD_TYPE=Debug (-DDEBUG -D_DEBUGGING) when it is not given,
+	rem also for multi-config generators, hence one build directory per configuration
+	cmake -B build_vs_%1 -DLIBS_ONLY=ON -DCMAKE_BUILD_TYPE=%1
+	cmake --build build_vs_%1 --config %1 --target ncbi-vdb -- /m
+	cd ..
+
+	set "EXT_INC_PATHS=!EXT_INC_PATHS!$(SolutionDir)3rd_party\ncbi-vdb\interfaces;$(SolutionDir)3rd_party\ncbi-vdb\interfaces\os\win;$(SolutionDir)3rd_party\ncbi-vdb\interfaces\cc\vc++;$(SolutionDir)3rd_party\ncbi-vdb\interfaces\cc\vc++\x86_64;"
+	set "LIB_PATHS=!LIB_PATHS!$(SolutionDir)3rd_party\ncbi-vdb\build_vs_$(Configuration)\$(Configuration)\lib;"
+	set "LIBS_D=!LIBS_D!ncbi-vdb.lib;Crypt32.lib;Ws2_32.lib;"
+	set "LIBS_R=!LIBS_R!ncbi-vdb.lib;Crypt32.lib;Ws2_32.lib;"
 
 	goto :eof
 
